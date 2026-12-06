@@ -660,6 +660,15 @@ button.ld-admin-reset:hover{ border-color:var(--ld-muted-dim) !important; color:
   opacity:0.6;
 }
 
+/* когда исход определён, тег выглядит как куб в роллере: тёмное поле, золотая рамка и цифры */
+.ld-outcome-tag.ld-outcome-tag-done{
+  background:#12140F;
+  border-color:#7C6530;
+  color:#D6A94A;
+  opacity:1;
+  box-shadow:0 0 14px -2px rgba(214,169,74,0.35);
+}
+
 .ld-head{
   text-align:center;
   font-size:calc(1em + 5px);
@@ -667,6 +676,22 @@ button.ld-admin-reset:hover{ border-color:var(--ld-muted-dim) !important; color:
   letter-spacing:0.12em;
   text-transform:uppercase;
   margin:22px 0 12px;
+}
+
+/* пунктир между разделами: над каждым заголовком, перед которым уже что-то было,
+   и над заголовком «У пирса» внутри его блока. Тот же рисунок, что у линии в роллере. */
+.ld-mount ~ .ld-head,
+.ld-outcome ~ .ld-head,
+.ld-outcome > .ld-head:first-child{ margin-top:34px; }
+.ld-mount ~ .ld-head::before,
+.ld-outcome ~ .ld-head::before,
+.ld-outcome > .ld-head:first-child::before{
+  content:"";
+  display:block;
+  height:1px;
+  margin:0 0 26px;
+  background-image:repeating-linear-gradient(90deg, currentColor 0 7px, transparent 7px 13px);
+  opacity:0.35;
 }
 
 /* ───────── Защита от стилей форума ─────────

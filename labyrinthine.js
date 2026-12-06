@@ -332,12 +332,14 @@
     node.appendChild(body);
     var lastSignature = null;
 
-    function paint(visible, tagText, text){
-      var signature = [visible, tagText, text].join('\u0001');
+    // done: исход уже определён — тег красится в цвет куба из роллера
+    function paint(visible, tagText, text, done){
+      var signature = [visible, tagText, text, !!done].join('\u0001');
       if (signature === lastSignature) return;
       lastSignature = signature;
       node.classList.toggle('ld-outcome-hidden', !visible);
       tag.textContent = tagText || '';
+      tag.classList.toggle('ld-outcome-tag-done', !!done);
       tagRow.style.display = tagText ? '' : 'none';
       body.innerHTML = '';
       (text || '').split(/\n\s*\n/).forEach(function(paragraph){
@@ -373,9 +375,9 @@
           paint(true, packTag, '');
         } else if (pack.top){
           paint(true, (block.result || 'исход') + ': ' + rules.shortName(pack.top.key) + ' · ' + pack.top.roll,
-            rules.text((block.victim || {})[pack.top.key]));
+            rules.text((block.victim || {})[pack.top.key]), true);
         } else {
-          paint(true, (block.result || 'исход') + ': ' + (block.nobody || 'никого'), rules.text(block.none));
+          paint(true, (block.result || 'исход') + ': ' + (block.nobody || 'никого'), rules.text(block.none), true);
         }
         return;
       }
@@ -388,9 +390,9 @@
           paint(true, choiceTag, '');
         } else if (choice.chosen.length){
           paint(true, joinNames(choice.chosen.map(rules.shortName)) + ' ' + (choice.chosen.length === 1 ? (block.one || 'идёт') : (block.many || 'идут')),
-            rules.text(block.lines));
+            rules.text(block.lines), true);
         } else {
-          paint(true, block.nobody || 'никто', rules.text(block.lines));
+          paint(true, block.nobody || 'никто', rules.text(block.lines), true);
         }
         return;
       }
