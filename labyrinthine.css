@@ -662,8 +662,59 @@ button.ld-admin-reset:hover{ border-color:var(--ld-muted-dim) !important; color:
 
 .ld-head{
   text-align:center;
+  font-size:calc(1em + 5px);
   font-weight:700;
   letter-spacing:0.12em;
   text-transform:uppercase;
   margin:22px 0 12px;
 }
+
+/* ───────── Защита от стилей форума ─────────
+   Тема форума красит кнопки и поля по своим правилам. Здесь те же свойства
+   повторены с большей специфичностью, чтобы фон, рамка и тени оставались нашими. */
+
+.ld-widget .ld-card button.ld-admin-toggle{
+  background:none !important;
+  background-color:transparent !important;
+  background-image:none !important;
+  border:none !important;
+  box-shadow:none !important;
+  text-shadow:none !important;
+  border-radius:0 !important;
+  color:var(--ld-line) !important;
+  width:auto !important;
+  height:auto !important;
+  min-height:0 !important;
+  line-height:1.2 !important;
+}
+.ld-widget .ld-card button.ld-admin-toggle:hover{ color:var(--ld-muted-dim) !important; }
+
+.ld-widget .ld-card button.ld-admin-reset{
+  background:transparent !important;
+  background-image:none !important;
+  border:1px solid var(--ld-line) !important;
+  box-shadow:none !important;
+  text-shadow:none !important;
+  color:var(--ld-muted) !important;
+}
+.ld-widget .ld-card button.ld-roll,
+.ld-widget .ld-modal button.ld-modal-confirm{
+  background-image:none !important;
+  box-shadow:none !important;
+  text-shadow:none !important;
+}
+.ld-widget .ld-card button.ld-secondary,
+.ld-widget .ld-modal button.ld-secondary{
+  background-image:none !important;
+  box-shadow:none !important;
+  text-shadow:none !important;
+}
+.ld-widget .ld-card input.ld-text-input,
+.ld-widget .ld-card select,
+.ld-widget .ld-card textarea.ld-raw-text{
+  background-color:var(--ld-field) !important;
+  box-shadow:none !important;
+  text-shadow:none !important;
+}
+.ld-widget .ld-card input.ld-text-input,
+.ld-widget .ld-card select{ color:var(--ld-ink) !important; border:1px solid var(--ld-line) !important; }

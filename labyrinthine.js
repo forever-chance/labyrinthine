@@ -58,8 +58,14 @@
     store.subscribe = function(fn){ listeners.push(fn); };
     function emit(){ listeners.forEach(function(fn){ try { fn(); } catch (e){} }); }
 
+    // заглушки из сниппета (кириллица) или пустые значения — бин не настроен
+    store.configured = function(){
+      var plain = /^[\x21-\x7E]+$/;
+      return plain.test(store.binId) && plain.test(store.binKey);
+    };
+
     async function readRecord(){
-      if (!store.binId || !store.binKey){ store.ok = false; return null; }
+      if (!store.configured()){ store.ok = false; return null; }
       try {
         var res = await fetch(JSONBIN_BASE + store.binId + '/latest', { headers: { 'X-Master-Key': store.binKey } });
         if (!res.ok) throw new Error('read ' + res.status);
@@ -350,6 +356,10 @@
         paint(!optional, '…', '');
         return;
       }
+      if (!store.configured()){
+        paint(!optional, 'бин не настроен', '');
+        return;
+      }
       if (!store.ok && !Object.keys(store.entries).length){
         paint(!optional, 'нет связи с сервером', '');
         return;
@@ -420,6 +430,7 @@
     card.appendChild(h('h1', null, group.title || cfg.title || 'Бросок кубов'));
 
     var NOTICE_OFFLINE = 'Не получилось связаться с сервером. Попробуй обновить страницу или нажать «обновить состояние».';
+    var NOTICE_NO_BIN = 'Бин не настроен: в блоке поста не заполнены data-bin и ключ.';
     var NOTICE_NOT_SAVED = 'Не сохранилось на сервере. Нажми «обновить состояние» и повтори.';
     var storageNotice = h('p', 'ld-storage-notice ld2-hidden', NOTICE_OFFLINE);
     card.appendChild(storageNotice);
@@ -466,7 +477,6 @@
     card.appendChild(hint);
 
     var actionBtn = h('button', 'ld-roll', 'Бросить кубы');
-    actionBtn.type = 'button';
     actionBtn.disabled = true;
     card.appendChild(actionBtn);
 
@@ -497,7 +507,6 @@
     rawText.rows = 1;
     var actions = h('div', 'ld-actions');
     var copyBtn = h('button', 'ld-secondary', 'Скопировать текст');
-    copyBtn.type = 'button';
     actions.appendChild(copyBtn);
     results.appendChild(rawLabel);
     results.appendChild(rawText);
@@ -505,16 +514,15 @@
     card.appendChild(results);
 
     var adminToggle = h('button', 'ld-admin-toggle', '···');
-    adminToggle.type = 'button';
     adminToggle.setAttribute('aria-label', 'служебная панель');
     card.appendChild(adminToggle);
     var adminPanel = h('div', 'ld-admin-panel');
+    adminPanel.style.display = 'none';
     var adminPwd = h('input', 'ld-text-input');
     adminPwd.type = 'password';
     adminPwd.placeholder = 'пароль';
     var adminTarget = h('select');
     var adminResetBtn = h('button', 'ld-admin-reset', 'Снять бронь');
-    adminResetBtn.type = 'button';
     var adminStatus = h('span', 'ld-admin-status');
     adminPanel.appendChild(adminPwd);
     adminPanel.appendChild(adminTarget);
@@ -527,9 +535,7 @@
     var modalText = h('p');
     var modalActions = h('div', 'ld-modal-actions');
     var modalCancel = h('button', 'ld-secondary', 'Отмена');
-    modalCancel.type = 'button';
     var modalConfirm = h('button', 'ld-modal-confirm', 'Бросить');
-    modalConfirm.type = 'button';
     modalActions.appendChild(modalCancel);
     modalActions.appendChild(modalConfirm);
     modal.appendChild(modalText);
@@ -715,7 +721,7 @@
     function renderAll(animate){
       refreshOptionLabels();
       refreshAdminTargets();
-      storageNotice.textContent = notSaved ? NOTICE_NOT_SAVED : NOTICE_OFFLINE;
+      storageNotice.textContent = !store.configured() ? NOTICE_NO_BIN : (notSaved ? NOTICE_NOT_SAVED : NOTICE_OFFLINE);
       show(storageNotice, notSaved || !store.ok);
       updateNameStatus();
       if (!busy) renderView(animate);
@@ -863,11 +869,12 @@
       updateActionArea();
     });
 
-    actionBtn.addEventListener('click', requestAction);
-    copyBtn.addEventListener('click', copyCurrentText);
+    actionBtn.addEventListener('click', function(e){ e.preventDefault(); requestAction(); });
+    copyBtn.addEventListener('click', function(e){ e.preventDefault(); copyCurrentText(); });
 
-    modalCancel.addEventListener('click', hideConfirm);
-    modalConfirm.addEventListener('click', function(){
+    modalCancel.addEventListener('click', function(e){ e.preventDefault(); hideConfirm(); });
+    modalConfirm.addEventListener('click', function(e){
+      e.preventDefault();
       var cb = modalCallback;
       hideConfirm();
       if (cb) cb();
@@ -877,9 +884,11 @@
       if (e.key === 'Escape' && modalOverlay.classList.contains('ld-visible')) hideConfirm();
     });
 
-    adminToggle.addEventListener('click', function(){
+    adminToggle.addEventListener('click', function(e){
+      e.preventDefault();
       var willOpen = !adminPanel.classList.contains('ld2-open');
       adminPanel.classList.toggle('ld2-open', willOpen);
+      adminPanel.style.display = willOpen ? 'flex' : 'none';
       if (willOpen){
         refreshAdminTargets();
         adminPwd.focus();
@@ -889,7 +898,7 @@
         adminStatus.className = 'ld-admin-status';
       }
     });
-    adminResetBtn.addEventListener('click', adminReset);
+    adminResetBtn.addEventListener('click', function(e){ e.preventDefault(); adminReset(); });
 
     var nick = '';
     try { nick = localStorage.getItem(NICK_KEY) || ''; } catch (e){}
@@ -911,9 +920,14 @@
       var cfg = (window.LABYRINTHINE_CIRCLES || {})[circleId];
       if (!cfg) return;
       var fallback = window.LABYRINTHINE_CONFIG || {};
+      var key = node.getAttribute('data-key') || fallback.key || '';
+      var key64 = node.getAttribute('data-key64') || fallback.key64 || '';
+      if (!key && key64){
+        try { key = atob(key64.trim()); } catch (e){ key = ''; }
+      }
       getStore(circleId, cfg).configure(
         node.getAttribute('data-bin') || fallback.bin || '',
-        node.getAttribute('data-key') || fallback.key || '',
+        key,
         node.getAttribute('data-admin') || fallback.admin || ''
       );
     });
