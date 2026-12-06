@@ -241,7 +241,6 @@
     };
 
     // Текст блока: либо строка, либо список кусков { when, text }.
-    // В тексте {chosen:rotunda} заменяется на имена тех, кто выбрал этот вариант.
     rules.text = function(value){
       var out = '';
       if (typeof value === 'string'){
@@ -254,9 +253,25 @@
         });
         out = parts.join('\n\n');
       }
-      return out.replace(/\{chosen:([a-zA-Z0-9_]+)\}/g, function(match, optionKey){
+      // [[условие|текст]] — кусок внутри абзаца, который виден только при условии
+      out = out.replace(/\[\[([^|\]]+)\|([\s\S]*?)\]\]/g, function(match, cond, inner){
+        return rules.when(cond.trim()) ? inner : '';
+      });
+      // {chosen:вариант} — имена всех, кто выбрал этот вариант
+      out = out.replace(/\{chosen:([a-zA-Z0-9_]+)\}/g, function(match, optionKey){
         return joinNames(rules.chosen(optionKey).map(rules.shortName));
       });
+      // {last:вариант:форма} — последний по askOrder из выбравших вариант; форма — поле персонажа (например, dat)
+      out = out.replace(/\{last:([a-zA-Z0-9_]+)(?::([a-zA-Z0-9_]+))?\}/g, function(match, optionKey, form){
+        var order = cfg.askOrder || Object.keys(CHARS);
+        var picked = order.filter(function(key){
+          return store.entries[key] && store.entries[key].choice === optionKey;
+        });
+        var key = picked[picked.length - 1];
+        if (!key) return '';
+        return (form && CHARS[key] && CHARS[key][form]) || rules.shortName(key);
+      });
+      return out;
     };
 
     // Общий бросок: из тех, у кого выпало threshold и выше, берём самый высокий куб,
