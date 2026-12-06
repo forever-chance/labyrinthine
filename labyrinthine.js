@@ -325,6 +325,11 @@
     }
 
     function render(){
+      // type: 'static' — постоянный текст сцены, от бросков и сервера не зависит
+      if (block.type === 'static'){
+        paint(true, '', rules.text(block.lines));
+        return;
+      }
       var optional = block.type === 'text' && !!block.showWhen;
       if (!store.loaded){
         paint(!optional, '…', '');
