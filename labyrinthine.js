@@ -266,7 +266,8 @@
     };
 
     // Текст блока: либо строка, либо список кусков { when, text }.
-    rules.text = function(value){
+    // firstOnly: из подходящих кусков берётся только первый по списку
+    rules.text = function(value, firstOnly){
       var out = '';
       if (typeof value === 'string'){
         out = value;
@@ -274,6 +275,7 @@
         var parts = [];
         value.forEach(function(line){
           if (!line || !line.text || !line.text.trim()) return;
+          if (firstOnly && parts.length) return;
           if (rules.when(line.when)) parts.push(line.text);
         });
         out = parts.join('\n\n');
@@ -419,9 +421,9 @@
           paint(true, choiceTag, '');
         } else if (choice.chosen.length){
           paint(true, joinNames(choice.chosen.map(rules.shortName)) + ' ' + (choice.chosen.length === 1 ? (block.one || 'идёт') : (block.many || 'идут')),
-            rules.text(block.lines), true);
+            rules.text(block.lines, block.pick === 'first'), true);
         } else {
-          paint(true, block.nobody || 'никто', rules.text(block.lines), true);
+          paint(true, block.nobody || 'никто', rules.text(block.lines, block.pick === 'first'), true);
         }
         return;
       }
@@ -431,7 +433,7 @@
         paint(false, '', '');
         return;
       }
-      paint(true, block.tag || '', rules.text(block.lines));
+      paint(true, block.tag || '', rules.text(block.lines, block.pick === 'first'));
     }
 
     store.subscribe(render);
