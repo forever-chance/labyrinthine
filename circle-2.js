@@ -6,6 +6,8 @@
    — checks: проверки. Диапазон: [от, до, короткий текст, пояснение в скобках].
    — characters: кто в каком роллере (group), что отмечает (choice) и что бросает
      (checks: либо список, либо отдельный список на каждый вариант выбора).
+     Проверка { check: 'raciya', ifLast: 'rotunda' } бросается, только если двое
+     других уже выбрали rotunda, а этот персонаж присоединяется к ним третьим.
      dat — имя в дательном падеже («отдает Алану»).
    — askOrder: в каком порядке Билл получает ответы. По нему определяется
      «последний отказавшийся».
@@ -22,6 +24,7 @@
      Подстановки в тексте:
        {chosen:rotunda}          имена тех, кто выбрал rotunda («Офелия и Алан»)
        {last:rotunda:dat}        последний по askOrder из выбравших rotunda, в дательном падеже
+       {latest:rotunda:dat}      тот из выбравших rotunda, кто отметился позже всех
        [[any:rotunda|текст]]     кусок внутри абзаца, который виден только при условии
 */
 window.LABYRINTHINE_CIRCLES = window.LABYRINTHINE_CIRCLES || {};
@@ -62,7 +65,7 @@ window.LABYRINTHINE_CIRCLES['2'] = {
       ]
     },
     raciya: {
-      label: 'рация (если билл ее отдаст)',
+      label: 'рация',
       ranges: [
         [1, 7, 'глухо', 'только шипение и треск'],
         [8, 9, 'обрывок голоса', 'сквозь треск пробивается мужской голос; слов не разобрать, но он о чем-то спрашивает'],
@@ -87,7 +90,7 @@ window.LABYRINTHINE_CIRCLES['2'] = {
           { key: 'rotunda', label: 'идет с Тэхеном к ротонде' }
         ]
       },
-      checks: { bill: ['chutyo'], rotunda: ['chutyo', 'raciya'] }
+      checks: { bill: ['chutyo'], rotunda: [{ check: 'raciya', ifLast: 'rotunda' }] }
     },
 
     ophelia: {
@@ -99,7 +102,7 @@ window.LABYRINTHINE_CIRCLES['2'] = {
           { key: 'rotunda', label: 'идет с Тэхеном к ротонде' }
         ]
       },
-      checks: { bill: ['oznob'], rotunda: ['oznob', 'raciya'] }
+      checks: { bill: ['oznob'], rotunda: ['oznob', { check: 'raciya', ifLast: 'rotunda' }] }
     },
 
     alan: {
@@ -111,7 +114,7 @@ window.LABYRINTHINE_CIRCLES['2'] = {
           { key: 'rotunda', label: 'идет с Тэхеном к ротонде' }
         ]
       },
-      checks: { bill: [], rotunda: ['raciya'] }
+      checks: { bill: [], rotunda: [{ check: 'raciya', ifLast: 'rotunda' }] }
     }
   },
 
@@ -175,8 +178,8 @@ window.LABYRINTHINE_CIRCLES['2'] = {
         { when: { alan: 'rotunda' }, text: 'Вздохнув, Билл машет рукой и говорит:\n\n— Ай, черт с тобой.\n\nЗатем снова оборачивается к Чарльзу:\n\n— Ну а ты?' },
         /* Чарльз отказывается, Алан нет. */
         { when: { charles: 'rotunda', alan: 'bill' }, text: 'Билл хмыкает себе под нос и говорит:\n\n— Ладно уж, иди, мы так сходим.' },
-        /* Большинство (все или без одного) пошло не с Биллом: рация уходит последнему отказавшемуся. */
-        { when: 'most:rotunda', text: '— Ну ладно.\n\nВздохнув, Билл отстегивает рацию с ремня и отдает {last:rotunda:dat}.\n\n— Вот вам, на всякий случай. Попробуйте связаться с Таттлом, он вам поможет.' }
+        /* Все трое ушли с Тэхеном: рация достается третьему, тому, кто отметился последним. У него же бросок рации. */
+        { when: 'none:bill', text: '— Ну ладно.\n\nВздохнув, Билл отстегивает рацию с ремня и отдает {latest:rotunda:dat}.\n\n— Вот вам, на всякий случай. Попробуйте связаться с Таттлом, он вам поможет.' }
       ]
     },
 

@@ -121,10 +121,13 @@
     // Пишет запись персонажа и проверяет, что она осталась на сервере: если двое
     // сохранились одновременно и чья-то запись затёрлась, повторяет.
     // Возвращает 'saved', 'taken' (персонаж уже занят другим) или 'failed'.
-    store.commit = async function(charKey, entry){
+    // make(slice) собирает запись из самого свежего состояния бина: от него зависит,
+    // какие проверки достаются персонажу (например, рация — только третьему).
+    store.commit = async function(charKey, by, ts, make){
       ++store.gen;
       var outcome = 'failed';
       var settled = false;
+      var entry = { by: by, ts: ts };
       for (var attempt = 0; attempt < 3 && !settled; attempt++){
         var record = await readRecord();
         if (!record){ settled = true; break; }
@@ -132,10 +135,11 @@
         var existing = slice[charKey];
         if (existing){
           store.entries = slice;
-          outcome = (existing.by === entry.by && existing.ts === entry.ts) ? 'saved' : 'taken';
+          outcome = (existing.by === by && existing.ts === ts) ? 'saved' : 'taken';
           settled = true;
           break;
         }
+        entry = make(slice);
         var maxSeq = 0;
         Object.keys(slice).forEach(function(key){ if ((slice[key].seq || 0) > maxSeq) maxSeq = slice[key].seq; });
         entry.seq = maxSeq + 1;
@@ -182,11 +186,26 @@
     var CHECKS = cfg.checks || {};
     var rules = {};
 
-    rules.checksFor = function(def, choiceKey){
+    // Проверка в списке — либо ключ, либо { check: 'raciya', ifLast: 'rotunda' }:
+    // такая бросается, только если все остальные отмечающие уже выбрали этот вариант,
+    // а персонаж присоединяется к ним последним.
+    rules.checksFor = function(def, choiceKey, charKey, entriesNow){
       var list = def.checks;
       if (!list) return [];
-      if (Array.isArray(list)) return list.slice();
-      return (choiceKey && list[choiceKey]) ? list[choiceKey].slice() : [];
+      var raw = Array.isArray(list) ? list : ((choiceKey && list[choiceKey]) || []);
+      var entries = entriesNow || store.entries;
+      var out = [];
+      raw.forEach(function(item){
+        if (typeof item === 'string'){ out.push(item); return; }
+        if (!item || !item.check) return;
+        if (!item.ifLast){ out.push(item.check); return; }
+        var others = Object.keys(CHARS).filter(function(key){ return !!CHARS[key].choice && key !== charKey; });
+        var allIn = others.length > 0 && others.every(function(key){
+          return entries[key] && entries[key].choice === item.ifLast;
+        });
+        if (choiceKey === item.ifLast && allIn) out.push(item.check);
+      });
+      return out;
     };
     rules.checksDependOnChoice = function(def){ return !!def.checks && !Array.isArray(def.checks); };
     rules.optionLabel = function(def, choiceKey){
@@ -275,6 +294,16 @@
         });
         var key = picked[picked.length - 1];
         if (!key) return '';
+        return (form && CHARS[key] && CHARS[key][form]) || rules.shortName(key);
+      });
+      // {latest:вариант:форма} — тот из выбравших вариант, кто отметился позже всех
+      out = out.replace(/\{latest:([a-zA-Z0-9_]+)(?::([a-zA-Z0-9_]+))?\}/g, function(match, optionKey, form){
+        var picked = rules.chosen(optionKey);
+        if (!picked.length) return '';
+        picked.sort(function(a, b){
+          return ((store.entries[a].seq || 0) - (store.entries[b].seq || 0)) || ((store.entries[a].ts || 0) - (store.entries[b].ts || 0));
+        });
+        var key = picked[picked.length - 1];
         return (form && CHARS[key] && CHARS[key][form]) || rules.shortName(key);
       });
       return out;
@@ -658,7 +687,7 @@
       var name = nameInput.value.trim();
       var needChoice = !!def.choice;
       var choiceReady = !needChoice || !!pendingChoice;
-      var checks = rules.checksFor(def, pendingChoice);
+      var checks = rules.checksFor(def, pendingChoice, charKey);
       var hasChecks = checks.length > 0;
 
       if (needChoice && !pendingChoice && rules.checksDependOnChoice(def)){
@@ -749,7 +778,7 @@
       if (!name || rules.nameOwner(name)) return;
       var choiceKey = def.choice ? pendingChoice : '';
       if (def.choice && !choiceKey) return;
-      var hasChecks = rules.checksFor(def, choiceKey).length > 0;
+      var hasChecks = rules.checksFor(def, choiceKey, charKey).length > 0;
 
       var text;
       var confirmLabel;
@@ -777,14 +806,23 @@
       placeholder.textContent = 'Сохраняю...';
       results.classList.remove('ld-visible');
 
-      var rolled = rules.checksFor(def, choiceKey).map(function(key){
-        var roll = rollD10();
-        var interp = rules.interpret(key, roll);
-        return { key: key, roll: roll, label: (CHECKS[key] || {}).label || key, text: interp.main, detail: interp.detail };
-      });
-      var entry = { name: def.name, by: name, ts: Date.now(), seq: 0, choice: choiceKey || '', rolled: rolled };
+      // Кубы бросаются один раз; если запись придётся пересобрать после чужого
+      // одновременного сохранения, уже выпавшие значения не меняются.
+      var ts = Date.now();
+      var cache = {};
+      function build(slice){
+        var rolled = rules.checksFor(def, choiceKey, charKey, slice).map(function(key){
+          if (!cache[key]){
+            var roll = rollD10();
+            var interp = rules.interpret(key, roll);
+            cache[key] = { key: key, roll: roll, label: (CHECKS[key] || {}).label || key, text: interp.main, detail: interp.detail };
+          }
+          return cache[key];
+        });
+        return { name: def.name, by: name, ts: ts, seq: 0, choice: choiceKey || '', rolled: rolled };
+      }
 
-      var outcome = await store.commit(charKey, entry);
+      var outcome = await store.commit(charKey, name, ts, build);
       busy = false;
 
       if (outcome === 'failed'){
