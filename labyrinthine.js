@@ -186,9 +186,9 @@
     var CHECKS = cfg.checks || {};
     var rules = {};
 
-    // Проверка в списке — либо ключ, либо { check: 'raciya', ifLast: 'rotunda' }:
-    // такая бросается, только если все остальные отмечающие уже выбрали этот вариант,
-    // а персонаж присоединяется к ним последним.
+    // Проверка в списке — либо ключ, либо условная:
+    //   { check: 'raciya', ifAfter: 'rotunda' }  бросается, если этот вариант уже выбрал кто-то ещё;
+    //   { check: 'raciya', ifLast: 'rotunda' }   бросается, если его уже выбрали все остальные.
     rules.checksFor = function(def, choiceKey, charKey, entriesNow){
       var list = def.checks;
       if (!list) return [];
@@ -198,8 +198,14 @@
       raw.forEach(function(item){
         if (typeof item === 'string'){ out.push(item); return; }
         if (!item || !item.check) return;
-        if (!item.ifLast){ out.push(item.check); return; }
         var others = Object.keys(CHARS).filter(function(key){ return !!CHARS[key].choice && key !== charKey; });
+        if (item.ifAfter){
+          // хоть один другой уже выбрал этот вариант, и персонаж присоединяется к нему
+          var someIn = others.some(function(key){ return entries[key] && entries[key].choice === item.ifAfter; });
+          if (choiceKey === item.ifAfter && someIn) out.push(item.check);
+          return;
+        }
+        if (!item.ifLast){ out.push(item.check); return; }
         var allIn = others.length > 0 && others.every(function(key){
           return entries[key] && entries[key].choice === item.ifLast;
         });
@@ -232,6 +238,24 @@
         if ((store.entries[keys[i]].by || '').trim().toLowerCase() === norm) return keys[i];
       }
       return null;
+    };
+    // Тот из выбравших вариант, кто отметился позже всех.
+    rules.latest = function(optionKey){
+      var picked = rules.chosen(optionKey);
+      if (!picked.length) return null;
+      picked.sort(function(a, b){
+        return ((store.entries[a].seq || 0) - (store.entries[b].seq || 0)) || ((store.entries[a].ts || 0) - (store.entries[b].ts || 0));
+      });
+      return picked[picked.length - 1];
+    };
+    // У проверки может стоять only: 'latest:rotunda' — тогда её результат считается
+    // только у того, кто присоединился последним (к нему и уходит рация).
+    rules.rowCounts = function(charKey, checkKey){
+      var def = CHECKS[checkKey];
+      if (!def || !def.only) return true;
+      var parts = String(def.only).split(':');
+      if (parts[0] !== 'latest') return true;
+      return rules.chosen(parts[1]).length >= 2 && rules.latest(parts[1]) === charKey;
     };
     rules.chosen = function(optionKey){
       return Object.keys(CHARS).filter(function(key){
@@ -300,12 +324,8 @@
       });
       // {latest:вариант:форма} — тот из выбравших вариант, кто отметился позже всех
       out = out.replace(/\{latest:([a-zA-Z0-9_]+)(?::([a-zA-Z0-9_]+))?\}/g, function(match, optionKey, form){
-        var picked = rules.chosen(optionKey);
-        if (!picked.length) return '';
-        picked.sort(function(a, b){
-          return ((store.entries[a].seq || 0) - (store.entries[b].seq || 0)) || ((store.entries[a].ts || 0) - (store.entries[b].ts || 0));
-        });
-        var key = picked[picked.length - 1];
+        var key = rules.latest(optionKey);
+        if (!key) return '';
         return (form && CHARS[key] && CHARS[key][form]) || rules.shortName(key);
       });
       return out;
@@ -587,12 +607,13 @@
       var lines = ['Круг ' + (cfg.tag || circleId) + ': ' + def.name];
       if (entry.choice) lines.push('выбор — ' + rules.optionLabel(def, entry.choice));
       (entry.rolled || []).forEach(function(r){
+        if (!rules.rowCounts(charKey, r.key)) return;
         lines.push(r.label + ' — ' + r.roll + (r.text ? ': ' + r.text : ''));
       });
       return lines.join('\n');
     }
 
-    function renderRows(def, entry, animate){
+    function renderRows(def, entry, animate, charKey){
       rowsEl.innerHTML = '';
       var index = 0;
       function addRow(dieText, dieCls, label, text, detail){
@@ -609,6 +630,7 @@
       }
       if (entry.choice) addRow('✓', 'ld2-mark', 'выбор', rules.optionLabel(def, entry.choice), '');
       (entry.rolled || []).forEach(function(r){
+        if (!rules.rowCounts(charKey, r.key)) return;
         addRow(String(r.roll), '', r.label, r.text, r.detail);
       });
     }
@@ -730,11 +752,11 @@
         show(actionBtn, false);
         show(placeholder, false);
         metaChar.textContent = def.name;
-        var diceCount = entry.rolled ? entry.rolled.length : 0;
+        var diceCount = (entry.rolled || []).filter(function(r){ return rules.rowCounts(charKey, r.key); }).length;
         show(metaCount, diceCount > 0);
         metaCount.textContent = diceCount + ' ' + pluralDice(diceCount);
         lockedBadge.textContent = (diceCount ? 'брошено' : 'утверждено') + ' · ' + (entry.by || 'без имени');
-        renderRows(def, entry, animate);
+        renderRows(def, entry, animate, charKey);
         rawText.value = buildCopyText(charKey, entry);
         rawText.rows = Math.min(rawText.value.split('\n').length, 6);
         results.classList.add('ld-visible');
